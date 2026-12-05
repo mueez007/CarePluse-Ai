@@ -1,5 +1,7 @@
 import Groq from 'groq-sdk';
 
+export const GROQ_CHAT_MODEL = process.env.GROQ_MODEL || 'qwen/qwen3.8-27b';
+
 let groqClient: Groq | null = null;
 
 export function getGroqClient() {
@@ -27,7 +29,7 @@ export async function getChatCompletion(
   
   const completion = await client.chat.completions.create({
     messages: messages,
-    model: options?.model || 'llama-3.2-90b-vision-preview',
+    model: options?.model || GROQ_CHAT_MODEL,
     temperature: options?.temperature || 0.7,
     max_tokens: options?.maxTokens || 500,
   });

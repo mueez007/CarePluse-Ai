@@ -28,6 +28,7 @@ import {
 import Sidebar from "@/components/dashboard/Sidebar";
 import Header from "@/components/dashboard/Header";
 import { buildPatientContext, getFullHealthProfile } from "@/lib/health-data";
+import { createSpeechController, type SpeechController } from "@/lib/tts/client";
 
 // ─── Types ─────────────────────────────────────────────
 interface Message {
@@ -132,10 +133,26 @@ export default function AICompanionPage() {
   // Refs
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
-  const speechQueueRef = useRef<string[]>([]);
-  const isSpeakingRef = useRef(false);
+  const speechControllerRef = useRef<SpeechController | null>(null);
+  const voiceEnabledRef = useRef(voiceEnabled);
+  const voicePersonaRef = useRef(voicePersona);
   const abortControllerRef = useRef<AbortController | null>(null);
   const patientContextRef = useRef<string>("");
+
+  useEffect(() => {
+    voiceEnabledRef.current = voiceEnabled;
+  }, [voiceEnabled]);
+
+  useEffect(() => {
+    voicePersonaRef.current = voicePersona;
+  }, [voicePersona]);
+
+  useEffect(() => {
+    speechControllerRef.current = createSpeechController(setIsSpeaking);
+    return () => {
+      speechControllerRef.current?.stop();
+    };
+  }, []);
 
   // ─── Initialize ────────────────────────────────────────
   useEffect(() => {
@@ -234,66 +251,24 @@ export default function AICompanionPage() {
     });
   };
 
-  // ─── Speech Synthesis (TTS) ───────────────────────────
+  // ─── ElevenLabs TTS ───────────────────────────────────
+  const getSpeechOptions = useCallback(() => ({
+    persona: voicePersonaRef.current.id,
+  }), []);
+
   const speakText = useCallback((text: string) => {
-    if (!voiceEnabled || !("speechSynthesis" in window)) return;
-
-    const cleanText = text
-      .replace(/[\u{1F600}-\u{1F9FF}]/gu, "")
-      .replace(/[*_~`#]/g, "")
-      .replace(/\*\*/g, "")
-      .trim();
-
-    if (!cleanText) return;
-
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.lang = "en-US";
-    utterance.rate = voicePersona.rate;
-    utterance.pitch = voicePersona.pitch;
-    
-    const voices = window.speechSynthesis.getVoices();
-    const preferred = voices.find(v =>
-      voicePersona.voiceMatch.some(match => v.name.includes(match))
-    );
-    if (preferred) utterance.voice = preferred;
-
-    utterance.onstart = () => {
-      setIsSpeaking(true);
-      isSpeakingRef.current = true;
-    };
-    utterance.onend = () => {
-      isSpeakingRef.current = false;
-      if (speechQueueRef.current.length > 0) {
-        const next = speechQueueRef.current.shift()!;
-        speakText(next);
-      } else {
-        setIsSpeaking(false);
-      }
-    };
-    utterance.onerror = () => {
-      isSpeakingRef.current = false;
-      setIsSpeaking(false);
-    };
-
-    window.speechSynthesis.speak(utterance);
-  }, [voiceEnabled, voicePersona]);
+    if (!voiceEnabledRef.current) return;
+    speechControllerRef.current?.speak(text, getSpeechOptions());
+  }, [getSpeechOptions]);
 
   const queueSpeech = useCallback((sentence: string) => {
-    if (isSpeakingRef.current) {
-      speechQueueRef.current.push(sentence);
-    } else {
-      speakText(sentence);
-    }
-  }, [speakText]);
+    if (!voiceEnabledRef.current) return;
+    speechControllerRef.current?.enqueue(sentence, getSpeechOptions());
+  }, [getSpeechOptions]);
 
-  const stopSpeaking = () => {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      speechQueueRef.current = [];
-      isSpeakingRef.current = false;
-      setIsSpeaking(false);
-    }
-  };
+  const stopSpeaking = useCallback(() => {
+    speechControllerRef.current?.stop();
+  }, []);
 
   // ─── Speech Recognition (STT) ────────────────────────
   const startListening = () => {
@@ -450,10 +425,10 @@ export default function AICompanionPage() {
                   )
                 );
 
-                if (voiceEnabled) {
-                  const sentenceEnd = sentenceBuffer.match(/[.!?]\s/);
-                  if (sentenceEnd) {
-                    const idx = sentenceEnd.index! + 1;
+                if (voiceEnabledRef.current && sentenceBuffer.length >= 25) {
+                  const restMatch = sentenceBuffer.slice(25).match(/[.!?]\s|\n/);
+                  if (restMatch) {
+                    const idx = 25 + restMatch.index! + 1;
                     const sentence = sentenceBuffer.substring(0, idx).trim();
                     sentenceBuffer = sentenceBuffer.substring(idx);
                     if (sentence) queueSpeech(sentence);
@@ -465,7 +440,7 @@ export default function AICompanionPage() {
         }
       }
 
-      if (voiceEnabled && sentenceBuffer.trim()) {
+      if (voiceEnabledRef.current && sentenceBuffer.trim()) {
         queueSpeech(sentenceBuffer.trim());
       }
     } catch (error: any) {

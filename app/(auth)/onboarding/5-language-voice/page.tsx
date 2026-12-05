@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
+import { createSpeechController, type SpeechController } from "@/lib/tts/client";
 import { 
   Languages, 
   Volume2, 
@@ -41,29 +42,20 @@ export default function LanguageVoiceScreen({ onNext }: LanguageVoiceProps) {
   const [selectedVoice, setSelectedVoice] = useState(voiceTypes[0]);
   const [selectedReminderStyle, setSelectedReminderStyle] = useState(reminderStyles[0]);
   const [isPlaying, setIsPlaying] = useState(false);
+  const speechControllerRef = useRef<SpeechController | null>(null);
+
+  useEffect(() => {
+    speechControllerRef.current = createSpeechController(setIsPlaying);
+    return () => {
+      speechControllerRef.current?.stop();
+    };
+  }, []);
 
   const playVoicePreview = () => {
-    setIsPlaying(true);
     const message = `Namaste, I'm your CarePulse AI companion. ${selectedReminderStyle.example}`;
-    
-    if ("speechSynthesis" in window) {
-      const utterance = new SpeechSynthesisUtterance(message);
-      utterance.lang = selectedLanguage.code;
-      utterance.rate = 0.9;
-      utterance.pitch = 1.1;
-      
-      // Try to find a matching voice
-      const voices = window.speechSynthesis.getVoices();
-      const matchingVoice = voices.find(v => v.lang.includes(selectedLanguage.code));
-      if (matchingVoice) utterance.voice = matchingVoice;
-      
-      utterance.onend = () => setIsPlaying(false);
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-    } else {
-      setIsPlaying(false);
-      alert("Speech synthesis not supported in your browser");
-    }
+    speechControllerRef.current?.speak(message, {
+      persona: selectedVoice.id,
+    });
   };
 
   const handleSubmit = () => {

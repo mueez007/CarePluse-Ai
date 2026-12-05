@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { GROQ_CHAT_MODEL } from '@/lib/groq/client';
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -141,7 +142,7 @@ export async function POST(request: NextRequest) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
+        model: GROQ_CHAT_MODEL,
         messages: groqMessages,
         temperature: callMode ? 0.8 : 0.7,
         max_tokens: callMode ? 120 : 600,

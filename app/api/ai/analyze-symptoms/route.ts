@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { GROQ_CHAT_MODEL } from '@/lib/groq/client';
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -65,7 +66,7 @@ ${patientContext || 'No patient profile data available.'}`;
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model: 'llama-3.3-70b-versatile',
+            model: GROQ_CHAT_MODEL,
             messages: [
               { role: 'system', content: SYMPTOM_ANALYSIS_PROMPT },
               { role: 'user', content: userMessage },

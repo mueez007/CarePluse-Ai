@@ -1,84 +1,50 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { createSpeechController, type SpeechController } from "@/lib/tts/client";
 
 interface UseVoiceOutputProps {
-  language?: string;
-  rate?: number;
-  pitch?: number;
   volume?: number;
+  persona?: string;
+  voiceId?: string;
 }
 
-export function useVoiceOutput({ 
-  language = "en-US", 
-  rate = 0.9, 
-  pitch = 1.1,
-  volume = 1 
+export function useVoiceOutput({
+  volume = 1,
+  persona = "nurse",
+  voiceId,
 }: UseVoiceOutputProps = {}) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isSupported, setIsSupported] = useState(true);
-  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const controllerRef = useRef<SpeechController | null>(null);
 
   useEffect(() => {
-    if (!("speechSynthesis" in window)) {
+    controllerRef.current = createSpeechController(setIsSpeaking);
+    if (typeof Audio === "undefined") {
       setIsSupported(false);
-      return;
     }
 
-    const loadVoices = () => {
-      const voices = window.speechSynthesis.getVoices();
-      setAvailableVoices(voices);
-    };
-
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-
     return () => {
-      window.speechSynthesis.cancel();
+      controllerRef.current?.stop();
     };
   }, []);
 
   const speak = useCallback((text: string) => {
-    if (!isSupported) {
-      console.warn("Speech synthesis not supported");
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language;
-    utterance.rate = rate;
-    utterance.pitch = pitch;
-    utterance.volume = volume;
-
-    // Try to find a natural sounding voice
-    const preferredVoice = availableVoices.find(
-      voice => voice.lang.includes(language.split("-")[0]) && voice.name.includes("Google")
-    );
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-    }
-
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-
-    window.speechSynthesis.speak(utterance);
-  }, [isSupported, language, rate, pitch, volume, availableVoices]);
+    controllerRef.current?.speak(text, {
+      persona,
+      voiceId,
+      volume,
+    });
+  }, [persona, voiceId, volume]);
 
   const stop = useCallback(() => {
-    if (isSupported) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-    }
-  }, [isSupported]);
+    controllerRef.current?.stop();
+  }, []);
 
   return {
     isSpeaking,
     isSupported,
     speak,
     stop,
-    availableVoices,
   };
 }
